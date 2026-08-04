@@ -1,0 +1,6 @@
+tests:
+  handbrake.adc_stats:
+    platform_allow:
+      - native_sim
+      - qemu_cortex_m3
+    tags: handbrake adc

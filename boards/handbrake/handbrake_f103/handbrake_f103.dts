@@ -1,0 +1,82 @@
+/*
+ * Custom definition for the generic USB dual-Hall handbrake PCB.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+#include <st/f1/stm32f103X8.dtsi>
+#include <st/f1/stm32f103r(8-b)tx-pinctrl.dtsi>
+#include <zephyr/dt-bindings/adc/adc.h>
+
+/ {
+	model = "Generic USB Dual-Hall Handbrake";
+	compatible = "handbrake,handbrake-f103", "st,stm32f103";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+	};
+
+	hall_inputs: zephyr,user {
+		io-channels = <&adc1 6>, <&adc1 7>;
+		io-channel-names = "hall0", "hall1";
+	};
+};
+
+/* Experimentally verified as 20 KiB of distinct, non-aliased SRAM. */
+&sram0 {
+	reg = <0x20000000 DT_SIZE_K(20)>;
+};
+
+/*
+ * Y1 is confirmed as 8.000 MHz. PLL x9 gives a 72 MHz system clock. With the
+ * STM32F1 default USB prescaler, USB receives 72 / 1.5 = 48 MHz.
+ */
+&clk_hse {
+	clock-frequency = <DT_FREQ_M(8)>;
+	status = "okay";
+};
+
+&pll {
+	mul = <9>;
+	clocks = <&clk_hse>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <DT_FREQ_M(72)>;
+	ahb-prescaler = <1>;
+	apb1-prescaler = <2>;
+	apb2-prescaler = <1>;
+};
+
+/* Confirmed Hall inputs: ADC1 channel 6 on PA6 and channel 7 on PA7. */
+&adc1 {
+	pinctrl-0 = <&adc1_in6_pa6 &adc1_in7_pa7>;
+	pinctrl-names = "default";
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@6 {
+		reg = <6>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@7 {
+		reg = <7>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+/* Standard Zephyr USB-device-controller label used by in-tree samples. */
+zephyr_udc0: &usb {
+};

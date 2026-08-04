@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dual Hall Handbrake</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101418; --panel:#192127; --line:#34424c;
+      --text:#e8eef2; --muted:#9eacb5; --accent:#45d483; --warn:#ffbd59; }
+    * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text);
+      font:15px/1.45 system-ui,sans-serif } main { width:min(980px,94vw); margin:32px auto 64px }
+    header,.row { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+    header { justify-content:space-between; margin-bottom:20px } h1 { margin:0; font-size:1.55rem }
+    h2 { margin:0 0 14px; font-size:1.05rem } section { background:var(--panel);
+      border:1px solid var(--line); border-radius:12px; padding:18px; margin:14px 0 }
+    button { border:1px solid var(--line); border-radius:8px; padding:9px 13px;
+      color:var(--text); background:#26333c; cursor:pointer } button.primary { background:#17683c;
+      border-color:#278c55 } button:disabled { opacity:.45; cursor:not-allowed }
+    #connection.ok { color:var(--accent) } #connection.bad,#message.bad { color:#ff7878 }
+    #message { min-height:1.5em; color:var(--muted) }
+    .meter { height:32px; overflow:hidden; background:#0c1013; border:1px solid var(--line);
+      border-radius:7px; position:relative } .fill { height:100%; width:0; background:linear-gradient(90deg,#2b9b65,#56df8e) }
+    .meter span { position:absolute; inset:5px 10px; text-shadow:0 1px 2px #000 }
+    .readouts { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:12px }
+    .value { background:#12191e; border-radius:8px; padding:10px } .value small { display:block;color:var(--muted) }
+    .lamp { width:18px;height:18px;border-radius:50%;background:#39464e;display:inline-block;vertical-align:middle }
+    .lamp.on { background:var(--warn); box-shadow:0 0 13px var(--warn) }
+    form { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px }
+    label { color:var(--muted) } input { display:block;width:100%;margin-top:4px;padding:8px;
+      border-radius:7px;border:1px solid var(--line);background:#10171b;color:var(--text) }
+    .actions { grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap;margin-top:5px }
+    code { color:#b7e8ca } .note { color:var(--muted); font-size:.92rem }
+  </style>
+</head>
+<body><main>
+  <header><div><h1>Dual Hall Handbrake</h1><div id="connection">Not connected</div></div>
+    <button id="connect" class="primary">Connect device</button></header>
+  <div id="message">Use Chrome or Edge and serve this page from localhost.</div>
+
+  <section><h2>Live input</h2>
+    <div class="meter"><div id="axisFill" class="fill"></div><span id="axisText">Axis 0 (0.0%)</span></div>
+    <div class="readouts">
+      <div class="value"><small>Hall 0 raw</small><strong id="raw0">—</strong></div>
+      <div class="value"><small>Hall 1 raw</small><strong id="raw1">—</strong></div>
+      <div class="value"><small>Gated button</small><span id="buttonLamp" class="lamp"></span> <strong id="buttonText">off</strong></div>
+      <div class="value"><small>Stored settings</small><strong id="loaded">—</strong></div>
+    </div>
+  </section>
+
+  <section><h2>Calibration</h2>
+    <p class="note">Start capture, move released → fully pulled → released, then finish. Finish only stages the result.</p>
+    <div class="row">
+      <button data-action="calStart">Start capture</button>
+      <button data-action="calFinish">Finish and inspect</button>
+      <button data-action="calCancel">Cancel</button>
+      <span id="capture">inactive</span>
+    </div>
+  </section>
+
+  <section><h2>Settings</h2>
+    <form id="settingsForm">
+      <label>Hall 0 released<input name="hall0_released" type="number" min="0" max="4095"></label>
+      <label>Hall 0 pulled<input name="hall0_pulled" type="number" min="0" max="4095"></label>
+      <label>Hall 1 released<input name="hall1_released" type="number" min="0" max="4095"></label>
+      <label>Hall 1 pulled<input name="hall1_pulled" type="number" min="0" max="4095"></label>
+      <label>Released dead zone<input name="deadzone_released" type="number" min="0" max="16383"></label>
+      <label>Pulled dead zone<input name="deadzone_pulled" type="number" min="0" max="16383"></label>
+      <label>Button ON<input name="button_on" type="number" min="1" max="65535"></label>
+      <label>Button OFF<input name="button_off" type="number" min="0" max="65534"></label>
+      <div class="actions">
+        <button type="button" data-action="reload">Reload</button>
+        <button type="submit">Stage edits</button>
+        <button type="button" data-action="commit" class="primary">Commit and activate</button>
+        <button type="button" data-action="defaults">Stage defaults</button>
+      </div>
+    </form>
+    <p class="note">Generation: <span id="generation">—</span>. Staging is temporary; commit validates, writes NVS, and activates.</p>
+  </section>
+
+  <section class="note"><h2>Browser requirements</h2>
+    WebHID requires a compatible Chromium-based browser and a secure context. Run
+    <code>python3 -m http.server 8000 -d tools/handbrake-web</code>, then open
+    <code>http://localhost:8000</code>. Linux must also grant the browser access to the device's hidraw node.
+  </section>
+</main>
+<script>
+"use strict";
+const VID=0x1209, PID=0x4846, SIZE=32, VERSION=1;
+const CMD={info:1,get:2,stage:3,commit:4,defaults:5,status:6,calStart:7,calFinish:8,calCancel:9};
+const ERR={1:"Unsupported protocol version",2:"Unknown command",3:"Bad report length",4:"Invalid settings",5:"Device busy",6:"Storage error",7:"Calibration inactive or too few samples"};
+const fields=["hall0_released","hall0_pulled","hall1_released","hall1_pulled","deadzone_released","deadzone_pulled","button_on","button_off"];
+let device=null, timer=null, queue=Promise.resolve(), settings=null, liveButton=false;
+const $=id=>document.getElementById(id);
+function message(text,bad=false){$("message").textContent=text;$("message").className=bad?"bad":""}
+function connected(on){$("connection").textContent=on?`${device.productName} connected`:"Not connected";$("connection").className=on?"ok":"bad";document.querySelectorAll("button:not(#connect),input").forEach(e=>e.disabled=!on)}
+function transact(name,payload){
+  const job=queue.then(async()=>{
+    if(!device?.opened) throw new Error("Connect the handbrake first");
+    const request=new Uint8Array(SIZE);request[0]=VERSION;request[1]=CMD[name];if(payload)request.set(payload,4);
+    await device.sendFeatureReport(0,request);
+    const response=await device.receiveFeatureReport(0);const b=new Uint8Array(response.buffer,response.byteOffset,response.byteLength);
+    if(b.length!==SIZE)throw new Error(`Short feature report: ${b.length} bytes`);
+    if(b[0]!==VERSION)throw new Error(`Protocol version ${b[0]} is unsupported`);
+    if(b[1]!==CMD[name])throw new Error("Stale device response");if(b[2])throw new Error(ERR[b[2]]||`Device error ${b[2]}`);
+    return b;
+  }); queue=job.catch(()=>{}); return job;
+}
+function unpackSettings(b){const v=new DataView(b.buffer,b.byteOffset+4,24),s={};fields.forEach((f,i)=>s[f]=v.getUint16(i*2,true));s.processing_mode=v.getUint8(16);s.flags=v.getUint8(17);s.reserved=v.getUint16(18,true);s.generation=v.getUint32(20,true);return s}
+function packSettings(s){const b=new Uint8Array(24),v=new DataView(b.buffer);fields.forEach((f,i)=>v.setUint16(i*2,s[f],true));v.setUint8(16,s.processing_mode||0);v.setUint8(17,s.flags||0);v.setUint16(18,s.reserved||0,true);v.setUint32(20,s.generation||0,true);return b}
+function showSettings(s){settings=s;fields.forEach(f=>document.querySelector(`[name=${f}]`).value=s[f]);$("generation").textContent=s.generation}
+async function reload(){showSettings(unpackSettings(await transact("get")));message("Settings loaded")}
+async function poll(){try{const b=await transact("status"),v=new DataView(b.buffer,b.byteOffset,b.byteLength),axis=v.getUint16(8,true),pct=axis*100/65535;if(settings)liveButton=liveButton?axis>settings.button_off:axis>=settings.button_on;$("raw0").textContent=v.getUint16(4,true);$("raw1").textContent=v.getUint16(6,true);$("axisFill").style.width=pct.toFixed(2)+"%";$("axisText").textContent=`Axis ${axis} (${pct.toFixed(1)}%)`;$("buttonLamp").classList.toggle("on",liveButton);$("buttonText").textContent=liveButton?"on":"off";$("capture").textContent=v.getUint8(10)?`capturing · ${v.getUint32(12,true)} samples`:"inactive";$("loaded").textContent=b[3]?"loaded from NVS":"defaults"}catch(e){message(e.message,true)}}
+async function connect(){try{if(!("hid" in navigator))throw new Error("WebHID is not supported by this browser");const found=await navigator.hid.requestDevice({filters:[{vendorId:VID,productId:PID}]});if(!found.length)return;device=found[0];if(!device.opened)await device.open();connected(true);const info=await transact("info");message(`Connected · protocol ${info[0]} · ${info[7]} Hall channels`);await reload();clearInterval(timer);timer=setInterval(poll,100);await poll()}catch(e){message(e.message,true);connected(false)}}
+$("connect").onclick=connect;
+$("settingsForm").onsubmit=async e=>{e.preventDefault();try{const s={...settings};fields.forEach(f=>s[f]=Number(document.querySelector(`[name=${f}]`).value));showSettings(unpackSettings(await transact("stage",packSettings(s))));message("Edits staged; commit to save and activate") }catch(e){message(e.message,true)}};
+const actions={reload,commit:async()=>{await transact("commit");await new Promise(r=>setTimeout(r,120));await reload();message("Settings committed and active")},defaults:async()=>{showSettings(unpackSettings(await transact("defaults")));message("Defaults staged; commit to activate")},calStart:async()=>{await transact("calStart");message("Capture started; exercise the complete lever travel")},calFinish:async()=>{showSettings(unpackSettings(await transact("calFinish")));message("Calibration staged; inspect and commit to activate")},calCancel:async()=>{await transact("calCancel");message("Calibration cancelled")}};
+document.querySelectorAll("[data-action]").forEach(b=>b.onclick=async()=>{try{await actions[b.dataset.action]()}catch(e){message(e.message,true)}});
+navigator.hid?.addEventListener("disconnect",e=>{if(e.device===device){clearInterval(timer);device=null;connected(false);message("Device disconnected",true)}});connected(false);
+</script></body></html>

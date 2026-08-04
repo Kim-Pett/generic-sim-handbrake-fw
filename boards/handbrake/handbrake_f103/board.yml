@@ -1,0 +1,6 @@
+board:
+  name: handbrake_f103
+  full_name: Generic USB Dual-Hall Handbrake
+  vendor: handbrake
+  socs:
+    - name: stm32f103x8

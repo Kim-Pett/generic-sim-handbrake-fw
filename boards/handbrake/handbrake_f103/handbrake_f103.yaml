@@ -1,0 +1,11 @@
+identifier: handbrake_f103
+name: Generic USB Dual-Hall Handbrake
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+  - gnuarmemb
+ram: 20
+flash: 64
+supported: []
+vendor: handbrake

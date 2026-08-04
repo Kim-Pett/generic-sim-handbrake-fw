@@ -1,0 +1,42 @@
+/ {
+	chosen {
+		zephyr,code-partition = &app_partition;
+		zephyr,shell-uart = &gamepad_cdc_uart;
+	};
+
+	handbrake_hid: handbrake_hid {
+		compatible = "zephyr,hid-device";
+		label = "Handbrake HID";
+		protocol-code = "none";
+		in-polling-period-us = <10000>;
+		in-report-size = <3>;
+	};
+};
+
+&flash0 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		app_partition: partition@0 {
+			label = "application";
+			reg = <0x00000000 0x0000f800>;
+		};
+
+		storage_partition: partition@f800 {
+			label = "storage";
+			reg = <0x0000f800 0x00000800>;
+		};
+	};
+};
+
+&zephyr_udc0 {
+	pinctrl-0 = <&usb_dm_pa11 &usb_dp_pa12>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	gamepad_cdc_uart: gamepad_cdc_uart {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};

@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "USB dual-Hall handbrake firmware"
+
+config APP_HID_GAMEPAD
+	bool "HID handbrake gamepad"
+	default n
+	help
+	  Build a composite USB HID gamepad with one 16-bit analog axis, one
+	  axis-gated button. A CDC ACM diagnostic shell can be selected separately.
+
+if APP_HID_GAMEPAD
+
+config APP_GAMEPAD_DEBUG_SHELL
+	bool "Include CDC ACM ADC diagnostic shell"
+	default n
+	help
+	  Add the CDC ACM shell and ADC characterization commands. Disable this
+	  in the release HID image to save flash, RAM, and USB endpoints.
+
+config APP_GAMEPAD_USB_VID
+	hex "Gamepad USB vendor ID"
+	default 0x1209
+
+config APP_GAMEPAD_USB_PID
+	hex "Gamepad USB product ID"
+	default 0x4847
+
+config APP_GAMEPAD_USB_PRODUCT
+	string "Gamepad USB product string"
+	default "Dual Hall Handbrake Debug"
+
+config APP_GAMEPAD_RELEASED_RAW
+	int "Provisional PA6 released raw value"
+	range 0 4095
+	default 3114
+
+config APP_GAMEPAD_PULLED_RAW
+	int "Provisional PA6 pulled raw value"
+	range 0 4095
+	default 1883
+
+config APP_GAMEPAD_BUTTON_ON
+	int "Button assertion threshold (0-65535 axis units)"
+	range 1 65535
+	default 49152
+
+config APP_GAMEPAD_BUTTON_OFF
+	int "Button release threshold (0-65535 axis units)"
+	range 0 65534
+	default 45056
+
+endif
+
+source "Kconfig.zephyr"
