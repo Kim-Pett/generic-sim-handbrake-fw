@@ -18,6 +18,10 @@ The supported configurations are:
 - `gamepad-release`: HID gamepad and persistent settings.
 - `gamepad-debug`: HID gamepad plus a USB CDC ACM diagnostic shell.
 
+![Example USB handbrake](boards/handbrake/handbrake_f103/doc/images/handbrake.png)
+
+![Handbrake controller PCB](boards/handbrake/handbrake_f103/doc/images/board.png)
+
 ## Hardware
 
 - STM32F103x8-compatible MCU 
